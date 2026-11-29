@@ -3,7 +3,9 @@
 Weekly summary of changes to gds2palace_mcp, newest week first. Versions are
 those of the package (`gds2palace_mcp.__version__`).
 
-## Week of 2026-11-23 (not released yet)
+## Week of 2026-11-23 (0.10.0, released 2026-11-29)
+
+Still runs with gds2palace 0.12; the stackup format 3.2 additions below need gds2palace 0.13.0.
 
 - **`inspect_stackup` shows the new stackup features of gds2palace 0.13.0:** limits of stackup variables
   (`variable_limits`), the `priority` of overlapping layers, thermal conductivity per direction
