@@ -30,7 +30,11 @@ settings, ports, pitfalls). Inspect the inputs with list_stackups, inspect_stack
 inspect_gds; for unknown or tape-out layouts, check_layout_complexity and, if needed,
 simplify_layout (run measure_holes before fill_ground_holes: hole sizes are measured, not assumed). Before asking the user about mesh settings, run suggest_mesh_size and propose
 its refined_cellsize: never a larger one, also not for quick models, unless the user explicitly
-asks for it. Write the model script, starting from the template in the guide. Run
+asks for it. Beyond the mesh (gds2palace mesh convergence studies): FEM order 2 for results,
+order 1 only to check ports and setup, order 3 as a cross-check (for an interdigitated MOM capacitor
+it got there faster than a finer order-2 mesh); when Q or loss matter, settings['conductor_model']
+('solve_inside' or 'solve_inside_skin') matters more than the mesh.
+Write the model script, starting from the template in the guide. Run
 check_model_script (includes the port check), fix what it reports. Before generate_model, run
 check_repeated_patterns: if it recommends preprocessing, show the candidates and ask the user
 whether to simplify the layout first; don't start meshing until they decided. generate_model
@@ -176,8 +180,9 @@ def suggest_mesh_size(gds_file: str, stackup_file: str, cellname: str = "",
     Looks at the top 2 conductor layers of the stackup that have shapes in the layout for traces (length >= 10x width and >= 20 %
     of the larger layout side) and coupled lines (gap <= 2x the narrower line width, parallel for
     >= 20 % of the larger layout side), and suggests refined_cellsize for accurate (default 2 um) and
-    quick (default 5 um) models: the smallest flagged width or gap, rounded down to 0.5 um, if that
-    is smaller than the default. The 2/5 um defaults are IHP chip values (SG13... stackups); for
+    quick (default 5 um) models. Quick: the smallest flagged width or gap, rounded down to 0.5 um, if that
+    is smaller than the default (one cell across it, enough for design work). Accurate: half the smallest
+    width or gap from 2 um down, for final numbers. The 2/5 um defaults are IHP chip values (SG13... stackups); for
     other technologies (e.g. PCB) the suggestion is the smallest flagged width or gap itself, and
     without flagged features there is none: then ask the user. Also gives a per-layer alternative
     (refined_cellsize_override).
@@ -499,16 +504,17 @@ def figures_of_merit(file: str, device: str, ports: dict | None = None, pairs: l
 
 @mcp.tool()
 @expected_errors
-def passive_values(file: str, device: str = "inductor", connection: str = "differential",
+def passive_values(file: str, device: str = "inductor", connection: str = "",
                    frequencies_ghz: list[float] | None = None, plot: bool = False) -> list:
     """L (or C), R and Q of an inductor or capacitor from a 1-port or 2-port Touchstone file:
     low-frequency value, peak Q and its frequency, self-resonance frequency (SRF), and values at the
     given frequencies.
 
     device: "inductor" or "capacitor".
-    connection (2-port files): "differential" (Z11-Z12-Z21+Z22, port to port, floating),
-    "single_ended" (1/Y11, port 2 grounded) or "series" (-2/(Y12+Y21), pi-model series branch).
-    Ask the user which one matches how the device is used if it is not clear.
+    connection (required for 2-port files, not used for 1-port files): "differential" (Z11-Z12-Z21+Z22,
+    port to port, floating), "single_ended" (1/Y11, port 2 grounded) or "series" (-2/(Y12+Y21), pi-model
+    series branch). Peak Q and SRF differ a lot between them: ask the user how the device is connected
+    in the circuit, don't pick one yourself.
     plot: also return an image of L/C and Q versus frequency (sent to the assistant)."""
     result, images = sparams.passive_values(file, device, connection, frequencies_ghz, plot)
     return [json.dumps(result, indent=1)] + [Image(data=png, format="png") for png in images]
@@ -536,11 +542,21 @@ def fit_equivalent_circuit(file: str, structure: str = "", universal: bool = Fal
 
 
 def _agents_guide():
+    """AGENTS.md of the installed gds2palace (in the package from 0.13.1, or in a git clone); for older pip
+    installs, the one on GitHub main."""
     import gds2palace
-    local = os.path.join(os.path.dirname(gds2palace.__file__), "..", "..", "AGENTS.md")
-    if os.path.isfile(local):
+    from gds2palace import utilities
+    clone = os.path.normpath(os.path.join(os.path.dirname(gds2palace.__file__), "..", "..", "AGENTS.md"))
+    finder = getattr(utilities, "get_agents_guide_path", None)
+    local = finder() if finder else (clone if os.path.isfile(clone) else None)
+    if local:
         with open(local, encoding="utf-8") as f:
-            return f.read()
+            text = f.read()
+        if os.path.normpath(local) == clone:
+            return text
+        return (f"<!-- AGENTS.md as installed with gds2palace {getattr(gds2palace, '__version__', '')}. The "
+                "documentation and examples it links to are not installed: paths in it are relative to "
+                "https://github.com/VolkerMuehlhaus/gds2palace_ihp_sg13g2 -->\n" + text)
     try:
         response = urllib.request.urlopen(AGENTS_URL, timeout=20)
     except OSError as e:

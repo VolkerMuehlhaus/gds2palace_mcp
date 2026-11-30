@@ -140,6 +140,33 @@ def test_ram_check():
     assert palace_run._ram_check(estimate, {}) == []
 
 
+def test_more_mpi_processes_than_physical_cores_is_a_warning():
+    laptop = {"cpu_cores": 7, "cpu_threads": 14}
+    target = {"name": "here", "run_command": "palace -np 8 {config}"}
+    warning = palace_run._process_check(target, laptop)[0]
+    assert "8 MPI processes" in warning and "7 physical cores (14 threads)" in warning and "-np 7" in warning
+    assert palace_run._process_check(dict(target, run_command="palace -np 7 {config}"), laptop) == []
+    assert palace_run._process_check(dict(target, run_command="run_palace {config}"), laptop) == []   # -np unknown
+    assert palace_run._process_check(target, {}) == []                                                # cores unknown
+
+
+@needs_linux
+def test_probe_counts_physical_cores(tmp_path, monkeypatch):
+    write_targets(tmp_path, monkeypatch, '[targets.here]\ntype = "local"\nrun_command = "true {config}"\n')
+    probe = palace_run.list_targets(check=True)["targets"][0]["check"]
+    assert 1 <= probe["cpu_cores"] <= probe["cpu_threads"] <= os.cpu_count()
+
+
+def test_user_name_without_a_passwd_entry(monkeypatch):
+    def no_user():
+        raise KeyError("getpwuid(): uid not found: 1000")
+    monkeypatch.setattr(palace_run.getpass, "getuser", no_user)
+    monkeypatch.setenv("USER", "designer")
+    assert palace_run._user_name() == "designer"
+    monkeypatch.delenv("USER")
+    assert palace_run._user_name() == (str(os.getuid()) if hasattr(os, "getuid") else "user")
+
+
 def test_extract_keeps_only_plain_files_inside_the_folder(tmp_path):
     data = io.BytesIO()
     with tarfile.open(fileobj=data, mode="w") as tar:

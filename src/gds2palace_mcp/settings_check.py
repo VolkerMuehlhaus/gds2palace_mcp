@@ -72,7 +72,7 @@ def _script_inputs(tree, script_dir, assigned):
 
 def _mesh_size_check(tree, script_path, assigned, warnings, info):
     """Compare refined_cellsize (and per-layer overrides) with suggest_mesh_size for the script's layout."""
-    from .meshsize import DEFAULT_ACCURATE_UM, cellsize_for_feature, is_ihp_stackup, suggest_mesh_size
+    from .meshsize import accurate_cellsize, cellsize_for_feature, is_ihp_stackup, suggest_mesh_size
 
     cellsize = assigned.get("refined_cellsize", (0, None))
     if not isinstance(cellsize[1], (int, float)):
@@ -104,7 +104,7 @@ def _mesh_size_check(tree, script_path, assigned, warnings, info):
             continue
         ihp = is_ihp_stackup(inputs["XML_filename"])
         limit = cellsize_for_feature(feature, ihp)        # never above the smallest feature
-        accurate = min(DEFAULT_ACCURATE_UM, limit) if ihp else limit
+        accurate = accurate_cellsize(feature, ihp)
         where = (f"refined_cellsize_override for {name}" if name in overrides
                  else f"refined_cellsize (line {cellsize[0]})")
         if used > limit:
@@ -135,6 +135,29 @@ def _port_check(tree, script_path, assigned, errors, warnings, info):
     errors.extend(result["errors"])
     warnings.extend(result["warnings"])
     info.extend(result["info"])
+
+
+MESH_STUDIES = ("more_examples/mesh_convergence/README.md in gds2palace_ihp_sg13g2, "
+                "'What we saw across these studies'")
+
+
+def _accuracy_notes(assigned, info):
+    """FEM order and conductor model: findings of the mesh convergence studies that no layout check sees."""
+    order = assigned.get("order", (0, None))
+    if order[1] == 1:
+        info.append(f"line {order[0]}: settings['order'] = 1 is good for checking ports and the setup, not for "
+                    "numbers: in the mesh convergence studies, order 1 was far off wherever it was tried, and a finer "
+                    f"mesh didn't close the gap. Use order 2 (the default) for results ({MESH_STUDIES}).")
+    if "filled_metals" in assigned:
+        return                   # the legacy setting has its own note
+    line, model = assigned.get("conductor_model", (0, None))   # model None with a line: not a literal
+    if (not line and model is None) or model == "surface":
+        where = (f"line {line}: settings['conductor_model'] is 'surface'" if line else
+                 "settings['conductor_model'] is not set, so it is 'surface' (the default)")
+        info.append(f"{where}: good for S-parameters, inductance, coupling and "
+                    "match. If Q or loss matter, use 'solve_inside' or 'solve_inside_skin': in the mesh convergence "
+                    "studies, the conductor model changed the Q of coils on the top metals more than any mesh "
+                    "change. See \"Which conductor model should I use\" in doc/FAQ.md of gds2palace_ihp_sg13g2.")
 
 
 def check_model_script(script_path):
@@ -207,6 +230,9 @@ def check_model_script(script_path):
     if no_gui is not True:
         info.append("settings['no_gui'] is not True: gmsh opens a window when the script runs by hand. "
                     "generate_model sets no_gui itself.")
+
+    if creates_model and not thermal:
+        _accuracy_notes(assigned, info)
 
     filled = assigned.get("filled_metals")
     if filled:

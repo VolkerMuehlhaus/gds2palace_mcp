@@ -64,10 +64,10 @@ def test_t582_via_merge_keeps_one_top_cell(t582_layouts, tmp_path):
 
 @pytest.mark.parametrize("parts, stackup, accurate, quick", [
     (("mesh_convergence_inductor", "ind_frame_with_ports.gds"), STACKUP, 2.0, 5.0),                    # 5 um trace/gap
-    (("mesh_convergence_transformer", "Transformer_IMN_ports.gds"), STACKUP, 2.0, 2.0),               # 2 um gap
-    (("mesh_convergence_D-band_balun", "Balun_140-170G_RupokDas_with_ports.gds"), STACKUP, 2.0, 2.0),  # 2 um gap
-    (("mesh_convergence_balun2x1", "balun2x1_edgecoupled_do200_w8_s2.gds"), STACKUP, 2.0, 2.0),       # 2 um gap
-    (("mesh_convergence_mom_cmos5l", "c4_frame_ports.gds"), "SG13CMOS5L_200um.xml", 0.2, 0.2),        # 0.2 um fingers
+    (("mesh_convergence_transformer", "Transformer_IMN_ports.gds"), STACKUP, 1.0, 2.0),               # 2 um gap
+    (("mesh_convergence_D-band_balun", "Balun_140-170G_RupokDas_with_ports.gds"), STACKUP, 1.0, 2.0),  # 2 um gap (2 um for design, 1 um for final numbers)
+    (("mesh_convergence_balun2x1", "balun2x1_edgecoupled_do200_w8_s2.gds"), STACKUP, 1.0, 2.0),       # 2 um gap
+    (("mesh_convergence_mom_cmos5l", "c4_frame_ports.gds"), "SG13CMOS5L_200um.xml", 0.1, 0.2),        # 0.2 um fingers (0.1 um at order 3)
 ])
 def test_documented_finest_features_of_the_mesh_convergence_studies(gds2palace_examples, parts, stackup, accurate,
                                                                     quick):

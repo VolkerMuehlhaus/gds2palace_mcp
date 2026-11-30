@@ -37,6 +37,7 @@ SSH_OPTIONS = ["-o", "BatchMode=yes", "-o", "ConnectTimeout=10"]
 SSH_DOCS = DOCS.replace("#running-palace", "#login-to-the-simulation-server-without-a-password")
 TAIL_LINES = 15
 NAME_RE = re.compile(r"[^A-Za-z0-9._-]+")
+NP_RE = re.compile(r"(?:^|\s)-(?:np|n)[\s=]+(\d+)")
 
 # Runs Palace in its run folder on the target, with the log in palace.log and the exit code in
 # palace_exit_code. Status finds this run's processes, and only these (other users' Palace processes on the
@@ -240,6 +241,9 @@ def _probe(target):
               # /proc/meminfo, not free: its labels are translated (de: "Speicher:")
               'echo "@@memory"\nawk \'/^MemTotal:/ {t = $2} /^MemAvailable:/ {a = $2} END {print t * 1024, a * 1024}\' '
               '/proc/meminfo\n'
+              # physical cores: distinct (physical id, core id) pairs; threads: nproc
+              'echo "@@cpus"\nawk -F: \'/^physical id/ {p = $2} /^core id/ {print p ":" $2}\' /proc/cpuinfo '
+              '| sort -u | wc -l\nnproc 2>/dev/null || echo 0\n'
               f'echo "@@processes"\n{PS_COMMAND}\n')
     sections = _sections(_run_script(target, script))
     probe = {"reachable": True, "run_command": program,
@@ -247,6 +251,12 @@ def _probe(target):
     memory = (sections.get("memory") or [""])[0].split()
     if len(memory) == 2 and all(m.isdigit() for m in memory):
         probe["ram_total_gb"], probe["ram_available_gb"] = (round(int(m) / 1e9, 1) for m in memory)
+    cpus = [line.strip() for line in sections.get("cpus", [])]
+    if len(cpus) == 2 and all(c.isdigit() for c in cpus):
+        threads = int(cpus[1])
+        cores = int(cpus[0]) or threads       # no core ids in /proc/cpuinfo (some VMs, ARM): count threads
+        if threads:
+            probe["cpu_cores"], probe["cpu_threads"] = cores, threads
     probe["palace_running"] = _palace_processes(_processes(sections.get("processes", [])))
     return probe
 
@@ -266,7 +276,9 @@ def list_targets(check=False):
         entries.append(entry)
     return {"targets_file": path, "targets": entries,
             "notes": ["A target refuses to start a run while Palace runs there: one run at a time.",
-                      "Palace's process count (-np) and container are set in the target's run_palace, not here."]}
+                      "Palace's process count (-np) and container are set in the target's run_palace, or in "
+                      "run_command (e.g. 'palace -np 8 {config}'). With check=True, cpu_cores are the physical "
+                      "cores: Open MPI allows no more processes than these by default."]}
 
 
 def _ram_check(estimate, probe):
@@ -344,6 +356,27 @@ def _upload(job, model, wrapper):
         raise OSError(f"Copying the model to {job['target']['host']} failed: {stderr}")
 
 
+def _user_name():
+    """Login name for the remote run folder. In a container started without a user entry (docker exec with a UID
+    that has no passwd line), getpass.getuser() raises: then $USER, else the UID."""
+    try:
+        return getpass.getuser()
+    except (KeyError, OSError, ImportError):
+        return os.environ.get("USER") or (str(os.getuid()) if hasattr(os, "getuid") else "user")
+
+
+def _process_check(target, probe):
+    """Warn when run_command asks for more MPI processes (-np N) than the target has physical cores: Open MPI
+    counts physical cores as slots by default and stops with 'not enough slots'."""
+    match = NP_RE.search(target["run_command"])
+    cores = probe.get("cpu_cores")
+    if not match or not cores or int(match.group(1)) <= cores:
+        return []
+    return [f"run_command starts {match.group(1)} MPI processes (-np), but target '{target['name']}' has "
+            f"{cores} physical cores ({probe.get('cpu_threads', '?')} threads). Open MPI counts physical cores and "
+            f"may stop with 'not enough slots': use -np {cores} or less."]
+
+
 def submit_simulation(path, target_name="", overwrite=False, show_log=True):
     target = get_target(target_name)
     model = _model(path)
@@ -378,7 +411,7 @@ def submit_simulation(path, target_name="", overwrite=False, show_log=True):
                          f"processes, {running['ram_gb']} GB; by user: {running['processes_by_user']}). One run at "
                          "a time: wait until it finished, or use another target.")
     estimate = _estimate(model)
-    warnings = _ram_check(estimate, probe)
+    warnings = _ram_check(estimate, probe) + _process_check(target, probe)
 
     _clear_local(model)
     job_id = uuid.uuid4().hex[:8]
@@ -395,7 +428,7 @@ def submit_simulation(path, target_name="", overwrite=False, show_log=True):
         _write_job(job)
         job["pid"] = _start_local(job)
     else:
-        user = NAME_RE.sub("_", getpass.getuser()) or "user"
+        user = NAME_RE.sub("_", _user_name()) or "user"
         project = NAME_RE.sub("_", os.path.basename(os.path.dirname(os.path.dirname(run)))) or "project"
         job["remote_dir"] = f"{target['remote_dir']}/{user}/{project}/{model['model']}_{job_id}"
         _upload(job, model, wrapper)

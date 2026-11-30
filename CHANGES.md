@@ -3,6 +3,25 @@
 Weekly summary of changes to gds2palace_mcp, newest week first. Versions are
 those of the package (`gds2palace_mcp.__version__`).
 
+## Week of 2026-11-30 (0.11.0, not released yet)
+
+From the feedback in issue #13 (testing 0.8.0 in IIC-OSIC-TOOLS).
+
+- **`suggest_mesh_size`: "accurate" is half the smallest gap from 2 µm down.** "Quick" stays one cell across
+  the smallest width or gap, enough for design work; for final numbers, the D-band balun mesh convergence study
+  needed half of it. A 2 µm gap now gives quick 2 µm, accurate 1 µm. `check_model_script` uses the same rule.
+- **`check_model_script` notes FEM order 1 and the conductor model.** Order 1 is for checking ports and the
+  setup, not for numbers. With `conductor_model` 'surface' (the default), a note says to use 'solve_inside' or
+  'solve_inside_skin' when Q or loss matter. The server instructions also name order 3 as a cross-check, e.g. for
+  MOM capacitors.
+- **`passive_values` needs `connection` for 2-port files.** Peak Q and SRF depend a lot on it, so there is no
+  default any more: the assistant asks how the device is connected in the circuit. 1-port files as before.
+- **The agent guide comes from the installed gds2palace** (0.13.1 and newer include AGENTS.md), so it matches
+  that version and works offline. With an older gds2palace, from GitHub as before.
+- **Palace targets:** `list_targets(check=True)` reports the physical cores and threads, and `submit_simulation`
+  warns when `-np` in `run_command` is above the physical cores (Open MPI stops with "not enough slots").
+  Remote runs no longer fail in a container whose user has no passwd entry (`docker exec` with a bare UID).
+
 ## Week of 2026-11-23 (0.10.0, released 2026-11-29)
 
 Still runs with gds2palace 0.12; the stackup format 3.2 additions below need gds2palace 0.13.0.

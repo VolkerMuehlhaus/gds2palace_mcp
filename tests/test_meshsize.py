@@ -17,10 +17,10 @@ def test_round_down_125(value, expected):
 
 
 @pytest.mark.parametrize("gap, width, accurate, quick", [
-    (2.0, 8.0, 2.0, 2.0),      # gap equal to the accurate default: both 2
+    (2.0, 8.0, 1.0, 2.0),      # gap of 2 um: quick one cell across it, accurate half the gap
     (3.0, 8.0, 2.0, 3.0),      # quick may be as large as the gap, not larger
     (2.998, 8.0, 2.0, 2.5),    # just below 3 um: rounded down to 2.5 (the L2n0 example inductor)
-    (1.2, 8.0, 1.0, 1.0),
+    (1.2, 8.0, 0.5, 1.0),
     (10.0, 8.0, 2.0, 5.0),     # gap and width above the defaults: defaults stay
     (40.0, 8.0, 2.0, 5.0),     # gap > 2x width: not coupled
 ])
@@ -39,7 +39,7 @@ def test_coupled_lines_set_the_cell_size(tmp_path, stackup_name, gap, width, acc
 def test_narrow_trace_alone_sets_the_cell_size(tmp_path, stackup_name):
     path = layouts.coupled_lines(tmp_path / "c.gds", gap=50.0, width=1.2)
     r = meshsize.suggest_mesh_size(path, stackup_name)
-    assert r["suggested_refined_cellsize_um"] == {"accurate": 1.0, "quick": 1.0}
+    assert r["suggested_refined_cellsize_um"] == {"accurate": 0.5, "quick": 1.0}
     assert r["traces"][0]["width_um"] == pytest.approx(1.2)
 
 
@@ -54,6 +54,19 @@ def test_per_layer_alternative_names_the_layer(tmp_path, stackup_name):
     path = layouts.coupled_lines(tmp_path / "c.gds", gap=2.998)
     r = meshsize.suggest_mesh_size(path, stackup_name)
     assert r["per_layer_alternative"]["quick"]["refined_cellsize_override"] == [["TopMetal2", 2.5]]
+    assert "accurate" not in r["per_layer_alternative"]          # 2 um is fine for accurate at a 3 um gap
+
+
+@pytest.mark.parametrize("feature, accurate", [(10.0, 2.0), (2.1, 2.0), (2.0, 1.0), (1.2, 0.5), (0.2, 0.1)])
+def test_accurate_is_half_the_feature_from_2_um_down(feature, accurate):
+    assert meshsize.accurate_cellsize(feature, ihp=True) == accurate
+    assert meshsize.accurate_cellsize(300.0, ihp=False) == 200.0      # other technologies: the feature itself
+
+
+def test_per_layer_alternative_for_accurate_at_a_2_um_gap(tmp_path, stackup_name):
+    path = layouts.coupled_lines(tmp_path / "c.gds", gap=2.0)
+    r = meshsize.suggest_mesh_size(path, stackup_name)
+    assert r["per_layer_alternative"]["accurate"]["refined_cellsize_override"] == [["TopMetal2", 1.0]]
 
 
 def test_only_layers_with_shapes_count_as_top_layers(tmp_path, stackup_name):

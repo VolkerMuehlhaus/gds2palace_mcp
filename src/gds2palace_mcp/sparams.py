@@ -148,6 +148,10 @@ def _impedance(network, connection):
         return network.z[:, 0, 0], "one_port"
     if nports != 2:
         raise ValueError(f"L/Q/C extraction needs a 1-port or 2-port file, this one has {nports} ports.")
+    if not connection:
+        raise ValueError("This is a 2-port file: give connection, 'differential' (port to port, floating), "
+                         "'single_ended' (port 2 grounded) or 'series' (pi-model series branch). Peak Q and SRF "
+                         "depend on it: ask the user how the device is connected in the circuit.")
     z, y = network.z, network.y
     if connection == "differential":
         return z[:, 0, 0] - z[:, 0, 1] - z[:, 1, 0] + z[:, 1, 1], connection
@@ -167,7 +171,7 @@ def _zero_crossing(f, values, rising):
     return None
 
 
-def passive_values(file, device="inductor", connection="differential", frequencies_ghz=None, plot=False,
+def passive_values(file, device="inductor", connection="", frequencies_ghz=None, plot=False,
                    width_px=900):
     if device not in ("inductor", "capacitor"):
         raise ValueError("device must be 'inductor' or 'capacitor'.")

@@ -40,6 +40,17 @@ def cellsize_for_feature(feature_um, ihp):
     return round_down_cellsize(feature_um) if ihp else round_down_125(feature_um)
 
 
+def accurate_cellsize(feature_um, ihp):
+    """refined_cellsize for accurate results at a smallest feature. IHP chips: the 2 um default, and half the
+    feature from 2 um down: one cell across a 2 um gap was the design point of the D-band balun study, its final
+    numbers needed half of it. Other technologies: the feature itself."""
+    if not ihp:
+        return cellsize_for_feature(feature_um, ihp)
+    if feature_um > DEFAULT_ACCURATE_UM:
+        return DEFAULT_ACCURATE_UM
+    return cellsize_for_feature(feature_um / 2, ihp)
+
+
 def round_down_cellsize(value_um):
     """Round down to 0.5 um (to 0.1 um below 0.5 um), never above the feature size."""
     step = 0.5 if value_um >= 0.5 else 0.1
@@ -208,23 +219,26 @@ def suggest_mesh_size(gds_file, stackup_file, cellname="", variable_overrides=No
 
     ihp = is_ihp_stackup(stackup_file)
 
-    def suggestion(default):
-        if not ihp:      # no chip defaults: the smallest feature itself, or nothing to suggest
-            return None if smallest is None else cellsize_for_feature(smallest, ihp)
-        if smallest is None or smallest >= default:
-            return default
-        return cellsize_for_feature(smallest, ihp)
+    def quick_cellsize(feature):
+        if not ihp:
+            return cellsize_for_feature(feature, ihp)
+        return DEFAULT_QUICK_UM if feature >= DEFAULT_QUICK_UM else cellsize_for_feature(feature, ihp)
 
-    accurate, quick = suggestion(DEFAULT_ACCURATE_UM), suggestion(DEFAULT_QUICK_UM)
+    levels = (("accurate", DEFAULT_ACCURATE_UM, lambda feature: accurate_cellsize(feature, ihp)),
+              ("quick", DEFAULT_QUICK_UM, quick_cellsize))
+    if smallest is None:     # no small features: the chip defaults, or nothing to suggest for other technologies
+        accurate, quick = (DEFAULT_ACCURATE_UM, DEFAULT_QUICK_UM) if ihp else (None, None)
+    else:
+        accurate, quick = (cellsize(smallest) for _, _, cellsize in levels)
 
     def smallest_feature(item):
         return min([item.get("width_um", 1e9), item.get("gap_um", 1e9), *item.get("line_widths_um", [])])
 
     # cheaper alternative: the small cell size only on the layers that have the small features
     per_layer = {}
-    for level, default, value in (("accurate", DEFAULT_ACCURATE_UM, accurate), ("quick", DEFAULT_QUICK_UM, quick)):
+    for (level, default, cellsize), value in zip(levels, (accurate, quick)):
         if ihp and value < default:
-            names = sorted({f["name"] for f in traces + coupled if smallest_feature(f) < default})
+            names = sorted({f["name"] for f in traces + coupled if cellsize(smallest_feature(f)) < default})
             per_layer[level] = {"refined_cellsize": default,
                                 "refined_cellsize_override": [[name, value] for name in names]}
 
@@ -245,8 +259,11 @@ def suggest_mesh_size(gds_file, stackup_file, cellname="", variable_overrides=No
             f"parallel edges across a gap <= {COUPLING_GAP_FACTOR:g}x the narrower line width, parallel for >= "
             f"{RELEVANT_FRACTION:.0%} of the larger layout side. Widths and gaps up to "
             f"{MAX_DISTANCE_FRACTION:.0%} of the larger layout side.",
-            ("Suggestions are rounded down to 0.5 um (0.1 um below 0.5 um). Defaults without small features: "
-             f"{DEFAULT_ACCURATE_UM:g} um (accurate), {DEFAULT_QUICK_UM:g} um (quick).") if ihp else
+            ("Quick: at most the smallest trace width or gap, one cell across it, enough for design work. Accurate: "
+             f"{DEFAULT_ACCURATE_UM:g} um, and half the smallest width or gap from {DEFAULT_ACCURATE_UM:g} um down, "
+             "for final numbers (D-band balun mesh convergence study: a 2 um gap needed 1 um cells for final "
+             "numbers). Suggestions are rounded down to 0.5 um (0.1 um below 0.5 um). Defaults without small "
+             f"features: {DEFAULT_ACCURATE_UM:g} um (accurate), {DEFAULT_QUICK_UM:g} um (quick).") if ihp else
             ("Not an IHP stackup: the 2 um / 5 um chip defaults don't apply. The suggestion is the smallest "
              "flagged trace width or gap, rounded down to a 1-2-5 step, for accurate and quick models."),
         ],

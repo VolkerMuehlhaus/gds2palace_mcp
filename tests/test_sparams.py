@@ -74,6 +74,8 @@ def test_passive_values_plot_and_errors(rl_file):
         sparams.passive_values(rl_file, device="resistor")
     with pytest.raises(ValueError, match="connection"):
         sparams.passive_values(rl_file, connection="parallel")
+    with pytest.raises(ValueError, match="2-port file: give connection.*ask the user"):
+        sparams.passive_values(rl_file, "inductor")              # no default for 2-port files
 
 
 def test_plot_sparameters_returns_png_figures(rl_file, tmp_path):
