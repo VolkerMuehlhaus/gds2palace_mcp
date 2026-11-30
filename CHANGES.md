@@ -3,7 +3,7 @@
 Weekly summary of changes to gds2palace_mcp, newest week first. Versions are
 those of the package (`gds2palace_mcp.__version__`).
 
-## Week of 2026-11-30 (0.11.0, not released yet)
+## Week of 2026-11-30 (0.11.0, released 2026-11-30)
 
 From the feedback in issue #13 (testing 0.8.0 in IIC-OSIC-TOOLS).
 
