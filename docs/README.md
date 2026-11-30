@@ -60,8 +60,9 @@ Two things outside these tools also send data:
   { "permissions": { "deny": ["Read(**/*.gds)", "Read(**/*.gds2)", "Read(**/*.oas)", "Read(**/*.msh)"] } }
   ```
 
-- **The guide download.** If gds2palace is installed without its repository, the MCP server downloads the gds2palace
-  guide (AGENTS.md) from GitHub. This request sends nothing about your design.
+- **The guide download.** gds2palace 0.13.1 and newer include their guide for AI assistants (AGENTS.md). With an
+  older gds2palace installed without its repository, the MCP server downloads the guide from GitHub. This request
+  sends nothing about your design.
 
 How long conversations are kept, and whether they may be used for training, depends on your Claude plan and its data
 settings. Check them before you work on confidential designs.

@@ -90,3 +90,23 @@ def test_setupem_style_scripts_are_understood(tmp_path):
             "settings['cellname'] = ''\nsettings['refined_cellsize'] = 5\n")
     r = settings_check.check_model_script(script(tmp_path, "setupem.py", text))
     assert any("larger than the smallest trace width" in w for w in r["warnings"])
+
+
+
+def test_accurate_cell_size_at_a_2_um_gap_is_half_the_gap(tmp_path):
+    layouts.coupled_lines(tmp_path / "c.gds", gap=2.0, width=8.0)
+    path = script(tmp_path, "model.py", layouts.model_script("c.gds", cellsize=2, ports=""))
+    r = settings_check.check_model_script(path)
+    assert any("fine for a quick model" in i and "use 1 um" in i for i in r["info"])
+
+
+def test_order_and_conductor_model_notes(tmp_path, copy_to, line_gds):
+    copy_to(line_gds, "line.gds")
+    r = settings_check.check_model_script(script(tmp_path, "model.py", layouts.model_script("line.gds")))
+    assert not any("settings['order']" in i for i in r["info"])
+    assert any("conductor_model'] is not set" in i and "Q or loss" in i for i in r["info"])
+    text = layouts.model_script("line.gds").replace("settings['order'] = 2",
+                                                    "settings['order'] = 1\nsettings['conductor_model'] = 'solve_inside'")
+    r = settings_check.check_model_script(script(tmp_path, "order1.py", text))
+    assert any("settings['order'] = 1" in i and "checking ports" in i for i in r["info"])
+    assert not any("conductor_model" in i for i in r["info"])
