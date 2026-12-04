@@ -3,6 +3,12 @@
 Weekly summary of changes to gds2palace_mcp, newest week first. Versions are
 those of the package (`gds2palace_mcp.__version__`).
 
+## Not released yet
+
+- **Palace processes of every build.** A target's check and the run status count the Palace processes of the
+  pip package palace-solver (`palace-real`) and of Palace on ARM, and their RAM, not only those of Palace's own
+  x86 build (`palace-x86_64`).
+
 ## Week of 2026-11-30 (0.11.0, released 2026-11-30)
 
 From the feedback in issue #13 (testing 0.8.0 in IIC-OSIC-TOOLS).
