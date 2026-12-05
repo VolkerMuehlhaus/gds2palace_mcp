@@ -32,7 +32,10 @@ LOG = "palace.log"
 EXIT_FILE = "palace_exit_code"
 SESSION_FILE = "palace_session"
 RUN_FILES = (WRAPPER, LOG, EXIT_FILE, SESSION_FILE)
-PALACE_PROCESS = "palace-x86_64"     # one process per MPI rank; ps shows it as palace-x86_64.b
+# Palace solver binaries, one process per MPI rank. ps shows at most 15 characters of the name: palace-x86_64.b
+# for Palace's own build (Apptainer image, Spack), palace-aarch64. or palace-arm64.bi on ARM, palace-real for the
+# pip package palace-solver.
+PALACE_PROCESSES = ("palace-x86_64", "palace-aarch64", "palace-arm64", "palace-real")
 SSH_OPTIONS = ["-o", "BatchMode=yes", "-o", "ConnectTimeout=10"]
 SSH_DOCS = DOCS.replace("#running-palace", "#login-to-the-simulation-server-without-a-password")
 TAIL_LINES = 15
@@ -226,7 +229,7 @@ def _palace_processes(processes, exclude_pids=()):
     model names never leave the target."""
     by_user, count, rss_kb = {}, 0, 0
     for pid, user, rss, _, name in processes:
-        if name.startswith(PALACE_PROCESS) and pid not in exclude_pids:
+        if name.startswith(PALACE_PROCESSES) and pid not in exclude_pids:
             count += 1
             rss_kb += rss
             by_user[user] = by_user.get(user, 0) + 1

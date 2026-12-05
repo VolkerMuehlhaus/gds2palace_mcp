@@ -99,14 +99,17 @@ PS = """\
   201 volker  500000 201 palace-x86_64.b
   200 volker    3000 150 bash
   300 ben       2000 300 sshd
+  401 carl    700000 401 palace-real
+  402 carl    800000 402 palace-aarch64.
+  403 carl      5000 403 hydra_pmi_proxy
 """
 
 
 def test_palace_processes_count_and_name_users_only():
     processes = palace_run._processes(PS.splitlines())
     assert palace_run._palace_processes(processes) == {
-        "processes": 3, "ram_gb": 2.5, "processes_by_user": {"anna": 2, "volker": 1}}
-    others = palace_run._palace_processes(processes, exclude_pids={"201", "200"})
+        "processes": 5, "ram_gb": 4.0, "processes_by_user": {"anna": 2, "volker": 1, "carl": 2}}
+    others = palace_run._palace_processes(processes, exclude_pids={"201", "200", "401", "402"})
     assert others == {"processes": 2, "ram_gb": 2.0, "processes_by_user": {"anna": 2}}
 
 
