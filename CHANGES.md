@@ -3,6 +3,12 @@
 Weekly summary of changes to gds2palace_mcp, newest week first. Versions are
 those of the package (`gds2palace_mcp.__version__`).
 
+## Not released yet
+
+- **Merged vias keep their fill factor.** Needs gds_prepare_for_EM 1.10.0 or newer. `simplify_layout` stores each
+  merged via polygon's fill factor in the GDSII file, and gds2palace 0.13.3 and newer uses it for
+  `fill_factor_correction`. Along 45° metal edges, merged vias follow the edge instead of ending in a staircase.
+
 ## 0.11.1 (released 2026-12-05)
 
 - **Palace processes of every build.** A target's check and the run status count the Palace processes of the
