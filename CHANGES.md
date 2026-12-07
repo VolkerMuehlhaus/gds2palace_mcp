@@ -3,7 +3,7 @@
 Weekly summary of changes to gds2palace_mcp, newest week first. Versions are
 those of the package (`gds2palace_mcp.__version__`).
 
-## Not released yet
+## 0.11.3 (released 2026-12-07)
 
 From issue #22 (whole-chip thermal model of a 60 GHz PA).
 
