@@ -15,6 +15,20 @@ PORT_LAYER_RANGE = (201, 299)
 HINT_SHARE = 0.10
 HINT_MIN_POLYGONS = 20
 
+# front-end contacts by their stackup names (IHP): simplify_layout leaves them out of merge_vias unless
+# merge_contacts is set. Cont and EMITTER_CONTACT sit on Activ; merging them changes the heat path right at the
+# device in a thermal model (an HBT's emitter contacts became fewer, larger blocks), and they are no via array
+# that slows meshing. A name, not a rule from the stackup: in a PCB stackup the lowest via looks the same.
+CONTACT_NAMES = ("CONT", "EMITTER_CONTACT")
+
+# stacked edges: two edges are on one line, and two heights are the same, within this distance (um): metal
+# edges of several layers drawn on one line agree to about 1 nm in a real layout (gds2palace issue 131)
+STACKED_EDGE_TOLERANCE_UM = 1e-3
+# above this many edges of the merged conductor layers (dummy fill), the stacked edge search is skipped
+MAX_EDGES_FOR_STACKED = 200000
+# above this many conductor shapes (flattened), openings and stacked edges are not computed: merging gets slow
+MAX_SHAPES_FOR_GEOMETRY = 100000
+
 
 def _cell_summary(gds_file, cellname):
     from gds_simplify_for_em import open_gds_cell
@@ -24,7 +38,181 @@ def _cell_summary(gds_file, cellname):
     return cell.name, tops, (float(x0), float(y0), float(x1), float(y1))
 
 
-def check_layout_complexity(gds_file, stackup_file, cellname="", purposelist=(0,), variable_overrides=None):
+def _conductor_layers(metals_list, purposelist):
+    """[(name, layer number, [datatypes], zmin, zmax)] of the stackup's conductor and sheet layers outside the port
+    layer range: a layer with a Datatype is read on that datatype, one without on the datatypes of purposelist."""
+    from .common import gds_layer
+    lo, hi = PORT_LAYER_RANGE
+    layers = []
+    for m in metals_list.metals:
+        if m.type not in ("CONDUCTOR", "SHEET") or m.zmin is None:
+            continue
+        number, datatype = gds_layer(m.layernum)
+        if lo <= number <= hi:
+            continue
+        layers.append((m.name, number, [datatype] if datatype is not None else list(purposelist), m.zmin, m.zmax))
+    return layers
+
+
+def _merged_shapes(cell, number, datatypes):
+    """The cell's shapes on one layer (hierarchy flattened, paths as polygons), merged: a shapely geometry, and the
+    number of drawn shapes."""
+    import shapely
+    from shapely.geometry import Polygon
+    shapes = []
+    for datatype in datatypes:
+        for p in cell.get_polygons(include_paths=True, layer=number, datatype=datatype):
+            if len(p.points) >= 3:
+                shapes.append(Polygon(p.points).buffer(0))
+    return (shapely.unary_union(shapes) if shapes else None), len(shapes)
+
+
+def _edges(geometry):
+    """The straight edges of a merged geometry's outlines and holes: [((x0, y0), (x1, y1))]."""
+    if geometry is None or geometry.is_empty:
+        return []
+    parts = list(geometry.geoms) if hasattr(geometry, "geoms") else [geometry]
+    edges = []
+    for part in parts:
+        if part.geom_type != "Polygon":
+            continue
+        for ring in [part.exterior, *part.interiors]:
+            points = list(ring.coords)
+            edges.extend(zip(points[:-1], points[1:]))
+    return edges
+
+
+def _runs(items, key, gap):
+    """items sorted by key, split where the key jumps by more than gap"""
+    result = []
+    for item in sorted(items, key=key):
+        if result and key(item) - key(result[-1][-1]) <= gap:
+            result[-1].append(item)
+        else:
+            result.append([item])
+    return result
+
+
+def find_stacked_edges(edges, tolerance):
+    """Indices of the edges that lie on one line with edges at other heights: the rule of gds2palace's
+    util_simulation_setup.find_stacked_edges() (0.13.3), which refines Elmer thermal meshes there. An edge
+    ((x0, y0), (x1, y1), heights) stands for its layer's bottom and top edge; it is stacked when the edges on its
+    line that overlap it (by more than tolerance) lie at three or more different heights. A single conductor
+    face has two. gds2palace compares every pair of edges on a line; here the edges of a line are swept in order,
+    so only overlapping ones are compared (a row of 1000 tiles is not a million pairs)."""
+    import math
+    items = []
+    for index, ((x0, y0), (x1, y1), heights) in enumerate(edges):
+        if math.hypot(x1 - x0, y1 - y0) <= tolerance:
+            continue
+        # one direction per line, from 0.3 to 0.3 + pi as in gds2palace: the wrap is at 17 degrees, an angle that
+        # layouts don't use, so edges on one line that differ by rounding don't land on both ends of the range
+        direction = (math.atan2(y1 - y0, x1 - x0) - 0.3) % math.pi + 0.3
+        dx, dy = math.cos(direction), math.sin(direction)
+        t0, t1 = sorted((x0 * dx + y0 * dy, x1 * dx + y1 * dy))
+        items.append((direction, dx * y0 - dy * x0, t0, t1, {round(z / tolerance) for z in heights}, index))
+
+    stacked = set()
+    for same_direction in _runs(items, lambda item: item[0], 1e-4):
+        for line in _runs(same_direction, lambda item: item[1], tolerance):
+            if len(line) < 2 or len(set().union(*(item[4] for item in line))) < 3:
+                continue
+            line.sort(key=lambda item: item[2])
+            seen = [set(item[4]) for item in line]       # heights of the edges overlapping each edge, itself included
+            active = []                                  # positions in line of the edges not yet passed
+            for k, (_, _, t0, t1, heights, _) in enumerate(line):
+                active = [j for j in active if line[j][3] - t0 > tolerance]
+                for j in active:
+                    if min(t1, line[j][3]) - t0 > tolerance:
+                        seen[k] |= line[j][4]
+                        seen[j] |= heights
+                active.append(k)
+            stacked.update(item[5] for item, h in zip(line, seen) if len(h) >= 3)
+    return stacked
+
+
+def _stacked_edges(merged, layers, unit_um):
+    """Edges of conductor layers on one line with edges of other layers (find_stacked_edges()): each layout edge
+    stands for its layer's bottom and top edge. Returns (result dict, note or None)."""
+    edges, owner = [], []
+    for name, number, _, zmin, zmax in layers:
+        for (x0, y0), (x1, y1) in _edges(merged.get(name)):
+            p0, p1 = (x0 * unit_um, y0 * unit_um), (x1 * unit_um, y1 * unit_um)
+            edges.append((p0, p1, (zmin, zmax)))
+            owner.append((name, number))
+    if len(edges) > MAX_EDGES_FOR_STACKED:
+        return None, (f"Stacked edges not checked: the conductor layers have more than {MAX_EDGES_FOR_STACKED} "
+                      "edges (dummy fill?).")
+
+    tol = STACKED_EDGE_TOLERANCE_UM
+    per_layer = {}
+    for index in sorted(find_stacked_edges(edges, tol)):
+        (name, number), (p0, p1, _) = owner[index], edges[index]
+        entry = per_layer.setdefault(name, {"name": name, "layer": number, "edges": 0, "not_axis_parallel": 0,
+                                            "examples": []})
+        entry["edges"] += 1
+        if abs(p1[0] - p0[0]) > tol and abs(p1[1] - p0[1]) > tol:
+            entry["not_axis_parallel"] += 1
+            if len(entry["examples"]) < 3:
+                entry["examples"].append([[round(v, 3) for v in p0], [round(v, 3) for v in p1]])
+    result = sorted(per_layer.values(), key=lambda e: (-e["not_axis_parallel"], -e["edges"]))
+    return {"edges": sum(e["edges"] for e in result),
+            "not_axis_parallel": sum(e["not_axis_parallel"] for e in result), "layers": result}, None
+
+
+def _openings(gds_file, stackup_file, cellname, variable_overrides):
+    """Repeated openings in ground planes, from measure_holes(): {"to_fill", "layers"}."""
+    from .holes import measure_holes
+    measured = measure_holes(gds_file, stackup_file, cellname, variable_overrides=variable_overrides)
+    layers = [{"name": l["name"], "layer": l["layer"],
+               "repeated": sum(o["count"] for o in l["repeated_openings"]), "other": l["other_openings_total"]}
+              for l in measured["layers"] if l["repeated_openings"] or l["other_openings_total"]]
+    return {"repeated_in_ground_planes": measured["openings_to_fill"], "layers": layers}
+
+
+def _geometry_checks(gds_file, stackup_file, cellname, purposelist, variable_overrides):
+    """Openings and stacked edges: (openings, stacked_edges, hints, notes)."""
+    from .common import read_stackup
+    from .ports import _layout
+    hints, notes = [], []
+    _, _, _, metals_list = read_stackup(stackup_file, variable_overrides)
+    layers = _conductor_layers(metals_list, purposelist)
+    library, cell, _ = _layout(gds_file, cellname)
+    unit_um = library.unit / 1e-6
+
+    merged, shapes = {}, 0
+    for name, number, datatypes, _, _ in layers:
+        merged[name], n = _merged_shapes(cell, number, datatypes)
+        shapes += n
+        if shapes > MAX_SHAPES_FOR_GEOMETRY:
+            notes.append(f"Openings and stacked edges not checked: more than {MAX_SHAPES_FOR_GEOMETRY} shapes on "
+                         "the conductor layers (dummy fill?). remove_floating_fill first, or run measure_holes.")
+            return None, None, hints, notes
+
+    openings = _openings(gds_file, stackup_file, cellname, variable_overrides)
+    if openings["repeated_in_ground_planes"]:
+        names = ", ".join(l["name"] for l in openings["layers"] if l["repeated"])
+        hints.append(f"{openings['repeated_in_ground_planes']} repeated openings in ground planes ({names}). Many "
+                     "openings make the OCC step of meshing slow (a 0.7 x 0.75 mm chip with 1,721 of them: more "
+                     "than 28 min, filled under 5 min). measure_holes lists their sizes; simplify_layout with "
+                     "fill_ground_holes fills them.")
+
+    stacked, note = _stacked_edges(merged, layers, unit_um)
+    if note:
+        notes.append(note)
+    elif stacked["edges"]:
+        oblique = (f", {stacked['not_axis_parallel']} of them not axis-parallel (e.g. 45 degrees)"
+                   if stacked["not_axis_parallel"] else "")
+        hints.append(f"{stacked['edges']} conductor edges lie on one line with edges of other layers{oblique}. A "
+                     "coarse mesh can leave zero-volume elements in the dielectric between such edges (gds2palace "
+                     "issue 131). gds2palace 0.13.3 and newer refines Elmer thermal models there by default "
+                     "(settings['stacked_edge_refinement']); for other models these edges are the first suspect if "
+                     "meshing fails with zero-volume or flat elements.")
+    return openings, stacked, hints, notes
+
+
+def check_layout_complexity(gds_file, stackup_file, cellname="", purposelist=(0,), variable_overrides=None,
+                            geometry=True):
     from gds_simplify_for_em import estimate_polygon_count, estimate_polygon_count_by_layer
 
     gds_file = os.path.abspath(gds_file)
@@ -69,6 +257,13 @@ def check_layout_complexity(gds_file, stackup_file, cellname="", purposelist=(0,
                 hints.append(f"Layer {layer} ({', '.join(role)}) has {share:.0%} of the polygons: if this is dummy "
                              "fill, simplify_layout with remove_floating_fill removes the unconnected pieces.")
 
+    openings = stacked = None
+    geometry_notes = []
+    if geometry:
+        openings, stacked, geometry_hints, geometry_notes = _geometry_checks(gds_file, stackup_file, cellname,
+                                                                             purposelist, variable_overrides)
+        hints += geometry_hints
+
     return {
         "gds_file": gds_file, "cell": cell, "top_level_cells": tops, "stackup_file": stackup_path,
         "size": {"width": round(width, 3), "height": round(height, 3), "area_mm2": round(area_mm2, 4),
@@ -78,6 +273,8 @@ def check_layout_complexity(gds_file, stackup_file, cellname="", purposelist=(0,
         "port_layer_polygons": dict(sorted(ports.items())),
         "ignored_layer_polygons": sum(ignored.values()),
         "layers": layers,
+        "openings": openings,
+        "stacked_edges": stacked,
         "hints": hints,
         "seconds": round(time.perf_counter() - start, 2),
         "notes": [
@@ -87,7 +284,13 @@ def check_layout_complexity(gds_file, stackup_file, cellname="", purposelist=(0,
             "run time depend on the smallest features and the mesh settings too; generate_model gives the "
             "actual mesh size. (setupEM warns above 50,000 polygons, but only because its layout preview "
             "gets slow.)",
-        ],
+        ] + ([
+            "openings: openings per merged metal layer, from measure_holes (repeated: >= 20 of one size in a "
+            "ground plane; other: the rest in ground planes).",
+            "stacked_edges: edges of the merged conductor and sheet layers (not vias) that lie on one line, within "
+            f"{STACKED_EDGE_TOLERANCE_UM * 1000:g} nm, with edges of other layers at other heights: gds2palace's "
+            "rule for its thermal mesh refinement (it also counts via edges); examples (not axis-parallel) in um.",
+        ] if geometry else []) + geometry_notes,
     }
 
 
@@ -95,7 +298,7 @@ def simplify_layout(gds_file, stackup_file, output_file="", cellname="", remove_
                     fill_cutouts=False, merge_vias=False, via_merge_size=1.0, merge_per_layer=False,
                     fill_minsize=1.0, fill_maxsize=None, fill_mincount=20, max_hole_area=None,
                     exclude_layers=None, variable_overrides=None, fill_ground_holes=False,
-                    ground_hole_mincount=20):
+                    ground_hole_mincount=20, merge_contacts=False):
     from gds_simplify_for_em import estimate_polygon_count_by_layer, layers_from_stackup, run_simplify
 
     if not (remove_floating_fill or fill_cutouts or merge_vias or merge_per_layer or fill_ground_holes):
@@ -132,6 +335,16 @@ def simplify_layout(gds_file, stackup_file, output_file="", cellname="", remove_
         return spec[0] if isinstance(spec, tuple) else spec
     metal_layers = [n for n in metal_layers if number(n) not in excluded]
     via_layers = [v for v in via_layers if number(v[0]) not in excluded]
+    contacts_kept = []
+    if merge_vias and not merge_contacts:
+        from .common import gds_layer
+        contacts = {}
+        for m in metals_list.metals:
+            if m.is_via and (m.name or "").upper() in CONTACT_NAMES:
+                n, datatype = gds_layer(m.layernum)
+                contacts[n if datatype is None else (n, datatype)] = m.name
+        contacts_kept = [(contacts[v[0]], v[0]) for v in via_layers if v[0] in contacts]
+        via_layers = [v for v in via_layers if v[0] not in contacts]
 
     before = estimate_polygon_count_by_layer(gds_file, cellname, [0])
     design_name = _cell_summary(gds_file, cellname)[0]
@@ -177,6 +390,15 @@ def simplify_layout(gds_file, stackup_file, output_file="", cellname="", remove_
     }
     if hole_note:
         result["notes"].append(hole_note)
+    contacts_kept = [(name, spec) for name, spec in contacts_kept if before.get(number(spec), 0)]
+    if contacts_kept:
+        kept = ", ".join(f"{name} ({spec if not isinstance(spec, tuple) else f'{spec[0]}/{spec[1]}'})"
+                         for name, spec in contacts_kept)
+        result["notes"].append(f"Contacts not merged: {kept}. They sit on Activ, and in a thermal model merging "
+                               "them changes the heat path at the device. merge_contacts=True merges them too.")
+    if merge_vias:
+        result["notes"].append("Merged vias keep their fill factor (a GDS property per merged via): gds2palace "
+                               "0.13.3 and newer uses it for fill_factor_correction.")
     if len(tops) > 1:
         result["notes"].append(f"The output has {len(tops)} top-level cells. gds2palace reads the first top-level "
                                f"cell unless cellname is set: set cellname = '{main.name}' in the model script.")

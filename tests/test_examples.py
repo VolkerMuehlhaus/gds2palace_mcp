@@ -56,8 +56,17 @@ def test_butler_matrix_has_nothing_to_fill(gds2palace_examples):
 def test_t582_via_merge_keeps_one_top_cell(t582_layouts, tmp_path):
     r = complexity.simplify_layout(str(t582_layouts / "T582_BEOL_D1_300u.gds"), STACKUP,
                                    output_file=str(tmp_path / "d1.gds"), merge_vias=True)
-    assert (r["polygons_before"], r["polygons_after"]) == (24179, 5350)
+    assert (r["polygons_before"], r["polygons_after"]) == (24179, 5357)      # the contacts stay unmerged
     assert len(r["top_level_cells"]) == 1 and r["cell"] == "T582_BEOL_D1_300u"
+    r = complexity.simplify_layout(str(t582_layouts / "T582_BEOL_D1_300u.gds"), STACKUP,
+                                   output_file=str(tmp_path / "d1_contacts.gds"), merge_vias=True, merge_contacts=True)
+    assert r["polygons_after"] == 5350
+
+
+def test_t582_complexity_geometry(t582_layouts):
+    r = complexity.check_layout_complexity(str(t582_layouts / "T582_BEOL_I1_2x300u.gds"), STACKUP)
+    assert r["openings"]["repeated_in_ground_planes"] == 3490                # as measure_holes
+    assert (r["stacked_edges"]["edges"], r["stacked_edges"]["not_axis_parallel"]) == (17032, 2672)
 
 
 # ------------------------------------------------------------------------------ mesh size

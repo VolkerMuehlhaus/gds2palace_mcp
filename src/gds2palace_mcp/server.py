@@ -113,14 +113,21 @@ def inspect_gds(gds_file: str, cellname: str = "", stackup_file: str = "",
 @mcp.tool()
 @expected_errors
 def check_layout_complexity(gds_file: str, stackup_file: str, cellname: str = "",
-                            variable_overrides: dict | None = None) -> dict:
+                            variable_overrides: dict | None = None, geometry: bool = True) -> dict:
     """Estimate how complex a layout is for FEM before meshing: polygon count per layer (only layers
     the stackup uses, from the cell hierarchy without flattening, so it is fast even for dense fill
     and via arrays), layout size, polygon density, which layers dominate, and hints for
     simplify_layout. A report, not a pass/fail verdict: there is no measured polygon limit.
-    Run it on unknown or tape-out layouts before writing the model script."""
+    Run it on unknown or tape-out layouts before writing the model script.
+
+    geometry (default True) also checks the merged conductor layers, which flattens them:
+    openings in ground planes (as measure_holes; many repeated openings make meshing slow, a hint
+    points to fill_ground_holes) and stacked edges (conductor edges of several layers on one line,
+    which can leave zero-volume elements in a coarse mesh; gds2palace 0.13.3 refines Elmer thermal
+    models there). Both are skipped above 100,000 conductor shapes. geometry=False gives the fast
+    polygon count only."""
     return complexity.check_layout_complexity(gds_file, stackup_file, cellname,
-                                              variable_overrides=variable_overrides)
+                                              variable_overrides=variable_overrides, geometry=geometry)
 
 
 @mcp.tool()
@@ -143,7 +150,7 @@ def simplify_layout(gds_file: str, stackup_file: str, output_file: str = "", cel
                     fill_maxsize: float | None = None, fill_mincount: int = 20,
                     max_hole_area: float | None = None, exclude_layers: list[int] | None = None,
                     variable_overrides: dict | None = None, fill_ground_holes: bool = False,
-                    ground_hole_mincount: int = 20) -> dict:
+                    ground_hole_mincount: int = 20, merge_contacts: bool = False) -> dict:
     """Simplify a layout for EM simulation and write it to a new GDS file (default
     <name>_simplified.gds; the original is never changed). Same operations as setupEM's
     Tools > Simplify GDS (gds_prepare_for_EM), with metal and via layers from the stackup:
@@ -158,7 +165,10 @@ def simplify_layout(gds_file: str, stackup_file: str, output_file: str = "", cel
     fill_cutouts: gds_prepare_for_EM's per-polygon cutout filling; needs an explicit max_hole_area
       (total hole area per polygon, um^2) given by the user - never assume a value.
     merge_vias: merge vias closer than via_merge_size um that connect the same metal shapes above
-      and below (never shorts different shapes).
+      and below (never shorts different shapes). Each merged via keeps its fill factor as a GDS
+      property, which gds2palace 0.13.3 and newer uses for fill_factor_correction. The front-end
+      contacts (via layers named Cont and EMITTER_CONTACT) are not merged unless merge_contacts=True:
+      in a thermal model, merging them changes the heat path at the device.
     merge_per_layer: merge touching polygons on each metal layer.
     exclude_layers: GDS layers to leave unchanged.
 
@@ -169,7 +179,7 @@ def simplify_layout(gds_file: str, stackup_file: str, output_file: str = "", cel
                                       fill_cutouts, merge_vias, via_merge_size, merge_per_layer,
                                       fill_minsize, fill_maxsize, fill_mincount, max_hole_area,
                                       exclude_layers, variable_overrides, fill_ground_holes,
-                                      ground_hole_mincount)
+                                      ground_hole_mincount, merge_contacts)
 
 
 @mcp.tool()

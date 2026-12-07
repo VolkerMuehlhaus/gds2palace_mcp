@@ -3,6 +3,23 @@
 Weekly summary of changes to gds2palace_mcp, newest week first. Versions are
 those of the package (`gds2palace_mcp.__version__`).
 
+## Not released yet
+
+From issue #22 (whole-chip thermal model of a 60 GHz PA).
+
+- **`check_layout_complexity` reports openings and stacked edges.** On the merged conductor layers it counts the
+  openings in ground planes (as `measure_holes`), with a hint to `fill_ground_holes` when they repeat: on the PA's
+  chip, 1,721 openings kept the OCC step running for more than 28 minutes. It also reports conductor edges that lie
+  on one line with edges of other layers, by gds2palace's rule for its thermal mesh refinement (`stacked_edges`,
+  with the 45° ones counted separately): in a coarse mesh they left zero-volume elements (gds2palace issue 131).
+  The search sweeps each line instead of comparing every pair of edges on it, with the same result as gds2palace
+  on three real layouts (0.07 s instead of 16 s on the T582 test layout). `geometry=False` gives the fast polygon
+  count alone; above 100,000 conductor shapes the two checks are skipped.
+- **Changed: `simplify_layout` leaves the front-end contacts unmerged.** `merge_vias` no longer merges the via
+  layers named `Cont` and `EMITTER_CONTACT`: in a thermal model, merging an HBT's emitter contacts changes the
+  heat path at the device. `merge_contacts=True` merges them as before. The result names the contacts that stayed,
+  and says that merged vias keep their fill factor.
+
 ## 0.11.2 (released 2026-12-07)
 
 - **Merged vias keep their fill factor.** Needs gds_prepare_for_EM 1.10.0 or newer. `simplify_layout` stores each
