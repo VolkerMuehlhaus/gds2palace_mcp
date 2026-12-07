@@ -167,6 +167,40 @@ def ground_plane_tiles(path, tiles=10, pitch=20.0, hole=8.0, missing=((3, 3), (3
     return _write(cell, path)
 
 
+ACTIV, CONT, METAL2, VIA1, METAL3 = 1, 6, 10, 19, 30
+OCTAGON = [(10, 0), (30, 0), (40, 10), (40, 30), (30, 40), (10, 40), (0, 30), (0, 10)]
+
+
+def stacked_octagon(path, layers=(METAL3, TOPMETAL1, TOPMETAL2), grow=0.0):
+    """A 40 um octagon (4 axis-parallel and 4 45-degree edges) drawn the same on each of layers, as the pad of
+    gds2palace issue 131; grow moves every edge of it on the last layer outward by that much (a plain shift
+    would leave the edges along its direction on their lines)."""
+    cell = _new_cell("OCTAGON")
+    octagon = gdstk.Polygon(OCTAGON)
+    for k, layer in enumerate(layers):
+        if grow and k == len(layers) - 1:
+            cell.add(*gdstk.offset(octagon, grow, join="miter", layer=layer))
+        else:
+            cell.add(gdstk.Polygon(OCTAGON, layer=layer))
+    return _write(cell, path)
+
+
+def contacts(path, n=4):
+    """n x n front-end contacts (Cont, 0.16 um at 0.34 um pitch) from Activ to Metal1, and n x n Via1 (0.19 um at
+    0.42 um pitch) from Metal1 to Metal2, side by side: merge_vias merges each array into one block."""
+    cell = _new_cell("CONTACTS")
+    cell.add(gdstk.rectangle((0, 0), (2, 2), layer=ACTIV))
+    cell.add(gdstk.rectangle((0, 0), (6, 2), layer=METAL1))
+    cell.add(gdstk.rectangle((3, 0), (6, 2), layer=METAL2))
+    for i in range(n):
+        for j in range(n):
+            x, y = 0.3 + 0.34 * i, 0.3 + 0.34 * j
+            cell.add(gdstk.rectangle((x, y), (x + 0.16, y + 0.16), layer=CONT))
+            x, y = 3.2 + 0.42 * i, 0.2 + 0.42 * j
+            cell.add(gdstk.rectangle((x, y), (x + 0.19, y + 0.19), layer=VIA1))
+    return _write(cell, path)
+
+
 def with_subcell_design(path):
     """A design cell that only references a sub cell (the sub cell must not stay a top-level cell after
     simplification)."""
