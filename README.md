@@ -117,7 +117,7 @@ a ground plane, coupled lines, a tiled ground plane with openings, series R-L-C 
 check the values found on the real example layouts of the gds2palace, gds_prepare_for_EM and lumpedmodel
 repositories; they run when those repositories are next to this one and are skipped otherwise. The snp2le tests
 are skipped when snp2le is not installed. The Palace run tests use a fake `run_palace` and a fake `ssh` and run on
-Linux only. GitHub runs the tests on every pull request (Windows, Linux and macOS,
+Linux only. GitHub runs the tests on every pull request (Windows and Linux,
 Python 3.10 and 3.13).
 
 ## Notes
