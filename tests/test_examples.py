@@ -66,7 +66,7 @@ def test_t582_via_merge_keeps_one_top_cell(t582_layouts, tmp_path):
 def test_t582_complexity_geometry(t582_layouts):
     r = complexity.check_layout_complexity(str(t582_layouts / "T582_BEOL_I1_2x300u.gds"), STACKUP)
     assert r["openings"]["repeated_in_ground_planes"] == 3490                # as measure_holes
-    assert (r["stacked_edges"]["edges"], r["stacked_edges"]["not_axis_parallel"]) == (14999, 2672)
+    assert (r["stacked_edges"]["edges"], r["stacked_edges"]["not_axis_parallel"]) == (14886, 2672)
 
 
 # ------------------------------------------------------------------------------ mesh size

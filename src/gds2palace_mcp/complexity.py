@@ -24,6 +24,9 @@ CONTACT_NAMES = ("CONT", "EMITTER_CONTACT")
 # stacked edges: two edges are on one line, and two heights are the same, within this distance (um): metal
 # edges of several layers drawn on one line agree to about 1 nm in a real layout (gds2palace issue 131)
 STACKED_EDGE_TOLERANCE_UM = 1e-3
+# merged layers: a corner point closer than this to the straight line through its neighbours is removed (um), far
+# below the 1 nm layout grid; it catches the rounding noise of flattening (1e-14 um)
+CORNER_TOLERANCE_UM = 1e-6
 # above this many edges of the merged conductor layers (dummy fill), the stacked edge search is skipped
 MAX_EDGES_FOR_STACKED = 200000
 # above this many conductor shapes (flattened), openings and stacked edges are not computed: merging gets slow
@@ -54,11 +57,12 @@ def _conductor_layers(metals_list, purposelist):
     return layers
 
 
-def _merged_shapes(cell, number, datatypes):
+def _merged_shapes(cell, number, datatypes, tolerance):
     """The cell's shapes on one layer (hierarchy flattened, paths as polygons), merged: a shapely geometry, and the
     number of drawn shapes. The union can leave extra corner points on a straight side, and where it does depends on
-    the platform's rounding (the T582 test layout had 2 more Metal5 edges on Windows than on Linux): simplify(0)
-    removes them, so each straight side is one edge on every platform."""
+    the platform's rounding (the T582 test layout had 2 more Metal5 edges on Windows than on Linux). They can lie
+    off the line by rounding noise from flattening (1e-14 um), so simplify(0) keeps some: simplify(tolerance), far
+    below the layout grid, removes them, so each straight side is one edge on every platform."""
     import shapely
     from shapely.geometry import Polygon
     shapes = []
@@ -66,7 +70,7 @@ def _merged_shapes(cell, number, datatypes):
         for p in cell.get_polygons(include_paths=True, layer=number, datatype=datatype):
             if len(p.points) >= 3:
                 shapes.append(Polygon(p.points).buffer(0))
-    return (shapely.unary_union(shapes).simplify(0) if shapes else None), len(shapes)
+    return (shapely.unary_union(shapes).simplify(tolerance) if shapes else None), len(shapes)
 
 
 def _edges(geometry):
@@ -184,7 +188,7 @@ def _geometry_checks(gds_file, stackup_file, cellname, purposelist, variable_ove
 
     merged, shapes = {}, 0
     for name, number, datatypes, _, _ in layers:
-        merged[name], n = _merged_shapes(cell, number, datatypes)
+        merged[name], n = _merged_shapes(cell, number, datatypes, CORNER_TOLERANCE_UM / unit_um)
         shapes += n
         if shapes > MAX_SHAPES_FOR_GEOMETRY:
             notes.append(f"Openings and stacked edges not checked: more than {MAX_SHAPES_FOR_GEOMETRY} shapes on "
