@@ -3,6 +3,14 @@
 Weekly summary of changes to gds2palace_mcp, newest week first. Versions are
 those of the package (`gds2palace_mcp.__version__`).
 
+## Not released yet
+
+- **Fixed: `check_layout_complexity` counts each straight edge once.** Merging a layer's shapes could leave extra
+  corner points on a straight side, which then counted as several edges, and where they landed depended on the
+  platform: the T582 test layout had 2 more stacked edges on Windows than on Linux. They are removed now, so the
+  count is the same on every platform, and lower (14,999 instead of 17,032 stacked edges on that layout; the 45°
+  ones unchanged).
+
 ## 0.11.3 (released 2026-12-07)
 
 From issue #22 (whole-chip thermal model of a 60 GHz PA).

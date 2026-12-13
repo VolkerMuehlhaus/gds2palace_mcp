@@ -56,7 +56,9 @@ def _conductor_layers(metals_list, purposelist):
 
 def _merged_shapes(cell, number, datatypes):
     """The cell's shapes on one layer (hierarchy flattened, paths as polygons), merged: a shapely geometry, and the
-    number of drawn shapes."""
+    number of drawn shapes. The union can leave extra corner points on a straight side, and where it does depends on
+    the platform's rounding (the T582 test layout had 2 more Metal5 edges on Windows than on Linux): simplify(0)
+    removes them, so each straight side is one edge on every platform."""
     import shapely
     from shapely.geometry import Polygon
     shapes = []
@@ -64,7 +66,7 @@ def _merged_shapes(cell, number, datatypes):
         for p in cell.get_polygons(include_paths=True, layer=number, datatype=datatype):
             if len(p.points) >= 3:
                 shapes.append(Polygon(p.points).buffer(0))
-    return (shapely.unary_union(shapes) if shapes else None), len(shapes)
+    return (shapely.unary_union(shapes).simplify(0) if shapes else None), len(shapes)
 
 
 def _edges(geometry):
