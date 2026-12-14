@@ -3,7 +3,7 @@
 Weekly summary of changes to gds2palace_mcp, newest week first. Versions are
 those of the package (`gds2palace_mcp.__version__`).
 
-## Not released yet
+## 0.11.4 (released 2026-12-14)
 
 - **Fixed: `check_layout_complexity` counts each straight edge once.** Merging a layer's shapes could leave extra
   corner points on a straight side, which then counted as several edges, and where they landed depended on the
