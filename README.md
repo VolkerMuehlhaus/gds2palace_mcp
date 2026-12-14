@@ -41,7 +41,7 @@ pip install gds2palace_mcp
 ```
 
 This also installs gds2palace and its requirements (gdstk, gmsh, shapely, numpy), gds_prepare_for_EM, gds_viewer,
-plot_snp and scikit-rf. It needs gds2palace 0.9.2 or newer, which ships the IHP stackup files and the result tools.
+plot_snp and scikit-rf. It needs gds2palace 0.12.0 or newer.
 
 Add the MCP server to Claude Code, using the Python environment where it is installed:
 
@@ -64,7 +64,7 @@ through this step by step; to let the MCP server run Palace for you, see
 
 | Tool | What it does |
 |---|---|
-| `list_stackups` | The IHP stackup files that ship with gds2palace (SG13G2, SG13G2 with conformal passivation, SG13CMOS5L), and the installed versions of the MCP server, gds2palace and the packages its tools use. The MCP server's instructions also name its own and the gds2palace version |
+| `list_stackups` | The IHP stackup files that ship with gds2palace (SG13G2, SG13G2 with conformal passivation, SG13CMOS5L, and the IntM4TM2 interposer from gds2palace 0.15.0 on), and the installed versions of the MCP server, gds2palace and the packages its tools use. The MCP server's instructions also name its own and the gds2palace version |
 | `inspect_stackup` | Variables, materials, dielectrics, layers with GDS numbers and z positions, derived layers, free port layer numbers. Accepts variable overrides such as `{"total_thickness": 100}` |
 | `inspect_gds` | Per layer: number of shapes, extent, smallest shape and smallest gap (for choosing the mesh size and via merging). With a stackup, the role of each layer, and which layers gds2palace ignores |
 | `check_layout_complexity` | Before meshing: polygon count per layer (only layers the stackup uses, without flattening the layout, so it is fast for dense fill and via arrays), layout size, polygon density, the layers that dominate, and simplification hints; on the merged conductor layers also the openings in ground planes (as `measure_holes`) and stacked edges (edges of several layers on one line, which can leave zero-volume elements in a coarse mesh). A report, no pass/fail limit |
@@ -108,7 +108,7 @@ example requests for each, and says what each tool sends to the assistant.
 
 ```
 pip install -e ".[test]"
-pytest                 # fast: all tools on small layouts generated in the tests (about 6 s; 30 s with the example tests)
+pytest                 # fast: all tools on small layouts generated in the tests (about 25 s; 40 s with the example tests)
 pytest -m slow         # gmsh meshing and the stdio MCP protocol (about 10 s)
 ```
 
