@@ -74,7 +74,7 @@ MCP server helps with all three and then builds the model.
 
 | You ask | Tool the assistant uses | What you get |
 |---|---|---|
-| "Which stackups are available?" | `list_stackups` | The IHP stackups that ship with gds2palace: SG13G2, SG13G2 with conformal passivation, SG13CMOS5L |
+| "Which stackups are available?" | `list_stackups` | The IHP stackups that ship with gds2palace: SG13G2, SG13G2 with conformal passivation, SG13CMOS5L, the IntM4TM2 interposer |
 | "Show me the SG13G2 stackup with a 100 µm thick chip" | `inspect_stackup` | Layers with GDS numbers and heights, materials, dielectrics, free layer numbers for ports |
 | "What is in my layout?" | `inspect_gds` | For each layer: number of shapes, size, smallest line and smallest gap, and what the layer is in the stackup (or that gds2palace ignores it) |
 | "Is this layout too complex for FEM?" | `check_layout_complexity` | Polygon count per layer, layout size and density, which layers dominate (e.g. via arrays, dummy fill), many openings in ground planes, metal edges of several layers on one line, and what simplification would help |

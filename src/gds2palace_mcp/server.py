@@ -79,8 +79,9 @@ def expected_errors(function):
 @mcp.tool()
 @expected_errors
 def list_stackups() -> dict:
-    """List the IHP stackup XML files that ship with gds2palace (SG13G2, SG13CMOS5L), with their
-    paths and descriptions. A model can use one of these names or a path to its own stackup file.
+    """List the IHP stackup XML files that ship with gds2palace (SG13G2, SG13CMOS5L, IntM4TM2
+    interposer), with their paths and descriptions. A model can use one of these names or a path to
+    its own stackup file.
     Also returns the installed versions of this MCP server, gds2palace and the packages its tools use."""
     return dict(_list_stackups(), versions=versions())
 
