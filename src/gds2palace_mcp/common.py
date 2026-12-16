@@ -32,7 +32,7 @@ def captured_output():
 
 def resolve_stackup(stackup_file):
     """Path of a stackup file: an existing path, or the name of a stackup that
-    ships with gds2palace (e.g. 'SG13G2_FEM_200um.xml')."""
+    ships with gds2palace (e.g. 'SG13G2_FEM_300um.xml')."""
     if os.path.isfile(stackup_file):
         return os.path.abspath(stackup_file)
     from gds2palace import utilities

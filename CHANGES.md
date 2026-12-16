@@ -3,6 +3,13 @@
 Weekly summary of changes to gds2palace_mcp, newest week first. Versions are
 those of the package (`gds2palace_mcp.__version__`).
 
+## Unreleased
+
+- **New names of bundled stackups.** gds2palace 0.17.0 ships its stackups for IHP's default chip height of 300 µm:
+  new `SG13G2_FEM_300um.xml` and `SG13G2_FEM_300um_passi3D.xml` next to the 200 µm files, and `SG13CMOS5L_300um.xml`
+  and `IntM4TM2_FEM_300um.xml` instead of `SG13CMOS5L_200um.xml` and `IntM4TM2_FEM_250um.xml`. `list_stackups` shows
+  the ones you have installed. The tool descriptions and tests use the new names.
+
 ## 0.11.4 (released 2026-12-14)
 
 - **Fixed: `check_layout_complexity` counts each straight edge once.** Merging a layer's shapes could leave extra

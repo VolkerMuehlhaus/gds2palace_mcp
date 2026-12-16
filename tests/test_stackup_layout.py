@@ -7,7 +7,8 @@ from gds2palace_mcp import layout, stackup
 def test_bundled_stackups_are_listed():
     result = stackup.list_stackups()
     names = [s["name"] for s in result["stackups"]]
-    assert {"SG13G2_FEM_200um.xml", "SG13G2_FEM_200um_passi3D.xml", "SG13CMOS5L_200um.xml"} <= set(names)
+    assert {"SG13G2_FEM_300um.xml", "SG13G2_FEM_300um_passi3D.xml", "SG13G2_FEM_200um.xml", "SG13G2_FEM_200um_passi3D.xml",
+            "SG13CMOS5L_300um.xml", "IntM4TM2_FEM_300um.xml"} <= set(names)
     assert all(s["description"] for s in result["stackups"])
 
 
