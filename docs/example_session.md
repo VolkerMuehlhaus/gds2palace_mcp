@@ -72,7 +72,7 @@ Claude first reads the gds2palace guide for AI assistants (the resource `gds2pal
 
 | Tool | Main inputs | What it returned (shortened) |
 |---|---|---|
-| `list_stackups` | | the three IHP stackups that ship with gds2palace (`SG13G2_FEM_200um.xml`, its conformal passivation variant `..._passi3D.xml`, `SG13CMOS5L_200um.xml`), and the installed versions |
+| `list_stackups` | | the IHP stackups that ship with gds2palace, among them `SG13G2_FEM_200um.xml` and its conformal passivation variant `..._passi3D.xml`, and the installed versions |
 | `inspect_gds` | layout, stackup `SG13G2_FEM_200um.xml` | cell `L_2n0_simplify`, size 254 × 338 µm; per layer the shape count, smallest shape and smallest gap (TopMetal2: 2 shapes, gap 2.998 µm) and its role in the stackup; layers 201/202 "not in stackup: conventional port layer range" |
 | `suggest_mesh_size` | layout, stackup | traces on TopMetal2 and TopMetal1 (12 µm wide), six coupled-line sections on TopMetal2 with a 2.998 µm gap; suggested `refined_cellsize`: accurate 2.0 µm, quick 2.5 µm |
 | `check_repeated_patterns` | layout, stackup | 10 polygons read by the model, none in repeated patterns: no preprocessing needed |

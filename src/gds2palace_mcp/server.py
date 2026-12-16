@@ -93,7 +93,7 @@ def inspect_stackup(stackup_file: str, variable_overrides: dict | None = None) -
     layers with GDS layer numbers and z positions (bottom to top), derived layers, and free GDS
     layer numbers for ports.
 
-    stackup_file: path, or the name of a bundled stackup such as 'SG13G2_FEM_200um.xml'.
+    stackup_file: path, or the name of a bundled stackup such as 'SG13G2_FEM_300um.xml'.
     variable_overrides: e.g. {"total_thickness": 100}, the same as read_substrate() takes."""
     return _inspect_stackup(stackup_file, variable_overrides)
 
