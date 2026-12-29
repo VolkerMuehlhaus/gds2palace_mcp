@@ -60,12 +60,33 @@ def _placements(library, top):
     return count, arrays, order
 
 
+def _shapes_after_merging(top, via_layers, purposelist, distance, um):
+    """{layer name: number of shapes} on these via layers after the model script merged the vias, by gds2palace's own
+    merging: vias farther apart than the distance stay single. gds2palace splits a merged shape again where it would
+    connect separate metals, so the model can have a few more."""
+    from gds2palace.util_gds_reader import merge_via_array
+
+    drawn = {}
+    for p in top.get_polygons():
+        drawn.setdefault((int(p.layer), int(p.datatype)), []).append(p.points * um)
+    result = {}
+    for metal in via_layers:
+        number, layer_datatype = gds_layer(metal.layernum)
+        polygons = [points for (layer, datatype), shapes in drawn.items() for points in shapes
+                    if layer == number and (datatype == layer_datatype if layer_datatype is not None
+                                            else not purposelist or datatype in purposelist)]
+        result[metal.name] = len(merge_via_array(polygons, distance))
+    return result
+
+
 def check_repeated_patterns(gds_file, stackup_file, cellname="", mincount=MINCOUNT, purposelist=(0,),
-                            variable_overrides=None, recommend_from=RECOMMEND_FROM):
+                            variable_overrides=None, recommend_from=RECOMMEND_FROM, script_path=""):
     import numpy as np
     from gds_geometry_utils import decompose_polygon_holes
     from gds_simplify_for_em import open_gds_cell
+    from .settings_check import via_merge_distance
 
+    merge_distance, not_read = via_merge_distance(script_path) if script_path else (None, None)
     _, _, dielectrics_list, metals_list = read_stackup(stackup_file, variable_overrides)
     by_layer = {}         # GDS layer number -> stackup layer, read from the datatypes of purposelist
     by_pair = {}          # (layer number, datatype) -> stackup layer with that Datatype
@@ -149,6 +170,38 @@ def check_repeated_patterns(gds_file, stackup_file, cellname="", mincount=MINCOU
 
     repeated = sum(c["count"] for c in candidates if c["read_by_model"])
     share = repeated / total if total else 0.0
+
+    # via fields that the model script merges don't reach the mesh as single vias
+    repeated_vias = {}         # via layer name -> vias in repeated patterns
+    for c in candidates:
+        if c["read_by_model"] and c["kind"] == "via field":
+            repeated_vias[c["name"]] = repeated_vias.get(c["name"], 0) + c["count"]
+    vias = sum(repeated_vias.values())
+    in_mesh = repeated
+    merging_notes = []
+    if merge_distance and vias:
+        merged = _shapes_after_merging(top, [m for m in metals_list.metals if m.name in repeated_vias], purposelist,
+                                       merge_distance, um)
+        in_mesh = repeated - vias + sum(min(count, merged[name]) for name, count in repeated_vias.items())
+        for c in candidates:
+            if c["read_by_model"] and c["kind"] == "via field":
+                left = c["shapes_after_merging"] = merged[c["name"]]
+                c["suggested_preprocessing"] = (
+                    f"none: the model script merges these vias, {left} shapes are left on {c['name']}" if left < mincount
+                    else f"the model script merges these vias, but {left} shapes are left on {c['name']}: a larger "
+                         "merge_polygon_size merges vias that are farther apart")
+        merging_notes = [f"The model script merges vias up to {merge_distance:g} um apart (merge_polygon_size): of the "
+                         f"{repeated} polygons in repeated patterns, about {in_mesh} are left for the mesh. "
+                         "recommend_preprocessing counts these."]
+    elif vias and merge_distance is None:
+        without = "still be" if repeated - vias >= recommend_from else "not be"
+        merging_notes = [f"{vias} of the {repeated} polygons in repeated patterns are vias. A model script with "
+                         "merge_polygon_size > 0 merges via fields itself (setupEM's scripts do by default). "
+                         + (f"It could not be taken into account: {not_read}." if script_path else
+                            "Give the script as script_path to take that into account.")
+                         + (f" Without the vias, preprocessing would {without} recommended."
+                            if repeated >= recommend_from else "")]
+
     result = {
         "gds_file": os.path.abspath(gds_file), "cell": top.name, "cells_in_hierarchy": len(cells),
         "polygons_read_by_model": total, "polygons_in_repeated_patterns": repeated,
@@ -158,8 +211,9 @@ def check_repeated_patterns(gds_file, stackup_file, cellname="", mincount=MINCOU
         "preprocessing_candidates": [c for c in candidates if c["read_by_model"]][:15],
         "not_read_by_model": [{"name": c["name"], "datatype": c["datatype"], "count": c["count"]}
                               for c in candidates if not c["read_by_model"]][:10],
-        "recommend_preprocessing": repeated >= recommend_from,
-        "notes": [
+        "polygons_after_via_merging": in_mesh,
+        "recommend_preprocessing": in_mesh >= recommend_from,
+        "notes": merging_notes + [
             f"Found from the cell hierarchy without flattening: each cell's polygons are grouped by layer and "
             f"bounding-box size once and counted as often as the cell is placed. A size class with >= {mincount} "
             "members is a repeated pattern (fill, cheesing tiles, via fields).",

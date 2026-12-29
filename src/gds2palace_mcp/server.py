@@ -36,7 +36,7 @@ it got there faster than a finer order-2 mesh); when Q or loss matter, settings[
 ('solve_inside' or 'solve_inside_skin') matters more than the mesh.
 Write the model script, starting from the template in the guide. Run
 check_model_script (includes the port check), fix what it reports. Before generate_model, run
-check_repeated_patterns: if it recommends preprocessing, show the candidates and ask the user
+check_repeated_patterns with the script: if it recommends preprocessing, show the candidates and ask the user
 whether to simplify the layout first; don't start meshing until they decided. generate_model
 shows the meshing log live in a window on the user's screen; if it reports still_running after
 5 minutes, ask the user whether to keep waiting. Never stop a model generation. Without
@@ -268,7 +268,7 @@ def generate_model(script_path: str, timeout_s: int = 300, save_geometry: bool =
     user before they start Palace, especially for AMR). Does not run the Palace solver: that is
     submit_simulation's job.
 
-    Run check_repeated_patterns first: if it recommends preprocessing, ask the user before meshing.
+    Run check_repeated_patterns (with script_path) first: if it recommends preprocessing, ask the user before meshing.
     The output goes to <script>_generate.log; show_log (default) opens a window on the user's
     screen that shows it live. Waits up to timeout_s (default 5 min). If meshing is still running
     then, it keeps running and the result has still_running and a job_id: ask the user whether to
@@ -289,15 +289,18 @@ def wait_for_model(job_id: str, timeout_s: int = 300) -> dict:
 @mcp.tool()
 @expected_errors
 def check_repeated_patterns(gds_file: str, stackup_file: str, cellname: str = "",
-                            mincount: int = 20, variable_overrides: dict | None = None) -> dict:
+                            mincount: int = 20, variable_overrides: dict | None = None,
+                            script_path: str = "") -> dict:
     """Check a layout for repeated patterns BEFORE generate_model: via fields, dummy fill, tiles with
     holes (cheesing) - the patterns that can make meshing take very long. Read from the cell
     hierarchy without flattening (each cell inspected once, counted as often as it is placed), so it
     is fast even for huge layouts. Returns preprocessing_candidates with the suggested simplify_layout
     option each, and recommend_preprocessing. If preprocessing is recommended, show the candidates
-    to the user and ask whether to simplify first; don't mesh before they decided."""
+    to the user and ask whether to simplify first; don't mesh before they decided.
+    script_path: the model script, if there is one. Vias that it merges itself (merge_polygon_size) then count
+    as the shapes that are left after merging, so they alone don't lead to a recommendation."""
     return patterns.check_repeated_patterns(gds_file, stackup_file, cellname, mincount,
-                                            variable_overrides=variable_overrides)
+                                            variable_overrides=variable_overrides, script_path=script_path)
 
 
 @mcp.tool()
@@ -612,7 +615,7 @@ Layout: {gds_file or '(ask me)'}. Structure: {what or '(ask me)'}.
    reference impedance; which stackup (planar or conformal passivation, chip thickness);
    accuracy versus run time. Suggest values from the layout, but let me decide.
 5. Write the script from the guide's template, run check_model_script, fix.
-6. Run check_repeated_patterns. If it recommends preprocessing, show me the patterns and ask whether
+6. Run check_repeated_patterns with the script. If it recommends preprocessing, show me the patterns and ask whether
    to simplify the layout first. Only then generate_model (it shows me the meshing log in a
    window); if it is still meshing after 5 minutes, ask me whether to keep waiting.
 7. Report the mesh size, the unknowns and RAM estimate, and anything in important_lines.
