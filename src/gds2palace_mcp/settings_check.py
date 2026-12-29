@@ -70,6 +70,39 @@ def _script_inputs(tree, script_dir, assigned):
     return values
 
 
+def via_merge_distance(script_path):
+    """(distance in um, None): how far apart vias may be that the model script merges, from merge_polygon_size of its
+    read_gds() call (0: it doesn't merge); (None, reason) if that can't be read from the script."""
+    script_path = os.path.abspath(script_path)
+    with open(script_path, encoding="utf-8") as f:
+        tree = ast.parse(f.read(), filename=script_path)
+    calls = [node for node in ast.walk(tree) if isinstance(node, ast.Call) and _call_name(node) == "read_gds"]
+    if not calls:
+        return None, "the script has no read_gds() call"
+
+    def values_of(node):
+        """Literal values that the argument can have: itself, or all assignments to its name or settings key."""
+        name, key = getattr(node, "id", None), _settings_key(node)
+        if name is None and key is None:
+            assigned = [node]
+        else:
+            assigned = [a.value for a in ast.walk(tree) if isinstance(a, ast.Assign) for target in a.targets
+                        if (key is not None and _settings_key(target) == key)
+                        or (name is not None and getattr(target, "id", None) == name)]
+        return [a.value if isinstance(a, ast.Constant) else None for a in assigned] or [None]
+
+    distances = set()
+    for call in calls:
+        keywords = {k.arg: k.value for k in call.keywords}
+        if None in keywords or len(call.args) > 5:       # **arguments, or merge_polygon_size by position
+            return None, "the arguments of read_gds() can't be read"
+        merges = "merge_polygon_size" in keywords and ("metals_list" in keywords or len(call.args) > 3)
+        distances.update(values_of(keywords["merge_polygon_size"]) if merges else [0])
+    if len(distances) != 1 or not isinstance(next(iter(distances)), (int, float)):
+        return None, "merge_polygon_size is not one fixed number in the script"
+    return float(distances.pop()), None
+
+
 def _mesh_size_check(tree, script_path, assigned, warnings, info):
     """Compare refined_cellsize (and per-layer overrides) with suggest_mesh_size for the script's layout."""
     from .meshsize import accurate_cellsize, cellsize_for_feature, is_ihp_stackup, suggest_mesh_size

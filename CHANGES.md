@@ -5,6 +5,12 @@ those of the package (`gds2palace_mcp.__version__`).
 
 ## Unreleased
 
+- **`check_repeated_patterns` knows the vias that the model script merges.** It recommended preprocessing because of
+  via fields, although most scripts merge them anyway (`merge_polygon_size`, 2 µm in setupEM's scripts). With the new
+  argument `script_path`, it merges the vias as gds2palace does and counts the shapes that are left: on a 60 GHz power
+  amplifier, 90 instead of 18,886, so nothing to simplify. Vias farther apart than the merge distance still count.
+  Without the script, a note says how many of the repeated shapes are vias, and whether preprocessing would be
+  recommended without them.
 - **New names of bundled stackups.** gds2palace 0.17.0 ships its stackups for IHP's default chip height of 300 µm:
   new `SG13G2_FEM_300um.xml` and `SG13G2_FEM_300um_passi3D.xml` next to the 200 µm files, and `SG13CMOS5L_300um.xml`
   and `IntM4TM2_FEM_300um.xml` instead of `SG13CMOS5L_200um.xml` and `IntM4TM2_FEM_250um.xml`. `list_stackups` shows
